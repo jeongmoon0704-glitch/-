@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark"><head><script>(function(){
+function slug(s){
+  try{return s.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s+/g,'-');}
+  catch(e){return s.trim().toLowerCase().replace(/[^a-z0-9\s_-]/g,'').replace(/\s+/g,'-');}
+}
+function findHashTarget(hash){
+  if(!hash||hash==='#')return null;
+  var raw=hash.charAt(0)==='#'?hash.slice(1):hash;
+  var dec=raw;
+  try{dec=decodeURIComponent(raw);}catch(e){}
+  var el=document.getElementById(raw)||document.getElementById(dec);
+  if(el)return el;
+  try{
+    if(typeof CSS!=='undefined'&&CSS.escape){
+      el=document.querySelector('[name="'+CSS.escape(raw)+'"]')||
+         document.querySelector('[name="'+CSS.escape(dec)+'"]');
+    }else{
+      var named=document.getElementsByName(raw);
+      if(named&&named.length>0)return named[0];
+    }
+  }catch(e){}
+  if(el)return el;
+  var targetSlug=slug(dec);
+  if(targetSlug){
+    var headings=document.querySelectorAll('h1,h2,h3,h4,h5,h6');
+    for(var i=0;i<headings.length;i++){
+      if(slug(headings[i].textContent||'')===targetSlug)return headings[i];
+    }
+  }
+  return null;
+}
+function getInPageHash(a,href){
+  if(href.charAt(0)==='#')return href;
+  try{
+    var u=new URL(href,window.location.href);
+    if(u.hash&&u.origin===window.location.origin&&u.pathname===window.location.pathname){
+      return u.hash;
+    }
+  }catch(e){}
+  return null;
+}
+function findAnchor(target){
+  var el=target instanceof Element?target:(target&&target.parentElement?target.parentElement:null);
+  return el&&typeof el.closest==='function'?el.closest('a'):null;
+}
+function configureAnchor(a){
+  var href=a.getAttribute('href');
+  if(!href||href.trim().toLowerCase().indexOf('javascript:')===0||a.hasAttribute('download'))return;
+  if(getInPageHash(a,href)!==null)return;
+  var t=a.getAttribute('target');
+  if(!t||t.toLowerCase()!=='_blank'){a.setAttribute('target','_blank');}
+  if(!a.getAttribute('rel')){a.setAttribute('rel','noopener noreferrer');}
+}
+function configureAllAnchors(){
+  var anchors=document.querySelectorAll('a[href]');
+  for(var i=0;i<anchors.length;i++){configureAnchor(anchors[i]);}
+}
+if(document.readyState==='loading'){
+  document.addEventListener('DOMContentLoaded',configureAllAnchors,{once:true});
+}else{
+  configureAllAnchors();
+}
+document.addEventListener('click',function(event){
+  var a=findAnchor(event.target);
+  if(a)configureAnchor(a);
+},{capture:true});
+document.addEventListener('click',function(event){
+  if(event.defaultPrevented)return;
+  var a=findAnchor(event.target);
+  if(!a)return;
+  var href=a.getAttribute('href');
+  if(!href||href.trim().toLowerCase().indexOf('javascript:')===0||a.hasAttribute('download'))return;
+  var hash=getInPageHash(a,href);
+  if(hash===null)return;
+  event.preventDefault();
+  if(hash==='#'){window.scrollTo({top:0,behavior:'smooth'});return;}
+  var targetEl=findHashTarget(hash);
+  if(targetEl){targetEl.scrollIntoView({behavior:'smooth',block:'start'});}
+});
+})();</script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#09090b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="3목표 모자이크">
+  <title>목표 모자이크 트래커 — 한 달 3목표 달성 기록</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Apple SD Gothic Neo', 'Malgun Gothic', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 프리뷰 iframe 및 모바일 웹뷰에서 상단 잘림과 가로 스크롤을 방지하는 기본 레이아웃 */
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: #09090b;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+      word-break: keep-all;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    /* 4단계 달성 색상 타일 스타일 */
+    .mosaic-tile {
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: transform 130ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    .mosaic-tile:active {
+      transform: scale(0.94);
+    }
+
+    /* 0회: 미기록 (#1c1d22) */
+    .state-0 {
+      background-color: #1c1d22;
+      border-color: rgba(255, 255, 255, 0.07);
+      color: #a1a1aa;
+    }
+
+    /* 1회: 1개 완료 — 노랑 (#eab308) */
+    .state-1 {
+      background-color: #eab308;
+      border-color: rgba(254, 240, 138, 0.45);
+      color: #18181b;
+      box-shadow: 0 4px 14px rgba(234, 179, 8, 0.24);
+    }
+
+    /* 2회: 2개 완료 — 주황 (#f97316) */
+    .state-2 {
+      background-color: #f97316;
+      border-color: rgba(254, 215, 170, 0.45);
+      color: #18181b;
+      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.26);
+    }
+
+    /* 3회: 3개 완료 — 빨강 (#ef4444) */
+    .state-3 {
+      background-color: #ef4444;
+      border-color: rgba(254, 202, 202, 0.48);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(239, 68, 68, 0.32);
+    }
+
+    /* 위젯 박스만 보기 모드 스타일 */
+    body.widget-mode .app-only-block {
+      display: none !important;
+    }
+
+    body.widget-mode .page-shell {
+      max-width: 440px;
+      padding: 12px;
+      gap: 10px;
+    }
+
+    body.widget-mode .widget-box-card {
+      padding: 14px;
+      border-radius: 22px;
+    }
+
+    body.widget-mode .mosaic-tile {
+      min-height: 38px;
+      border-radius: 8px;
+    }
+
+    /* 작은/좁은 모바일 화면(iframe 등)에서 타일 높이 및 여백 최적화 */
+    @media (max-width: 420px) {
+      .mosaic-tile {
+        min-height: 40px;
+        border-radius: 9px;
+      }
+    }
+  </style>
+<style>*, ::before, ::after{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }::backdrop{--tw-border-spacing-x:0;--tw-border-spacing-y:0;--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-pan-x: ;--tw-pan-y: ;--tw-pinch-zoom: ;--tw-scroll-snap-strictness:proximity;--tw-gradient-from-position: ;--tw-gradient-via-position: ;--tw-gradient-to-position: ;--tw-ordinal: ;--tw-slashed-zero: ;--tw-numeric-figure: ;--tw-numeric-spacing: ;--tw-numeric-fraction: ;--tw-ring-inset: ;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-color:rgb(59 130 246 / 0.5);--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000;--tw-shadow-colored:0 0 #0000;--tw-blur: ;--tw-brightness: ;--tw-contrast: ;--tw-grayscale: ;--tw-hue-rotate: ;--tw-invert: ;--tw-saturate: ;--tw-sepia: ;--tw-drop-shadow: ;--tw-backdrop-blur: ;--tw-backdrop-brightness: ;--tw-backdrop-contrast: ;--tw-backdrop-grayscale: ;--tw-backdrop-hue-rotate: ;--tw-backdrop-invert: ;--tw-backdrop-opacity: ;--tw-backdrop-saturate: ;--tw-backdrop-sepia: ;--tw-contain-size: ;--tw-contain-layout: ;--tw-contain-paint: ;--tw-contain-style: }/* ! tailwindcss v3.4.17 | MIT License | https://tailwindcss.com */*,::after,::before{box-sizing:border-box;border-width:0;border-style:solid;border-color:#e5e7eb}::after,::before{--tw-content:''}:host,html{line-height:1.5;-webkit-text-size-adjust:100%;-moz-tab-size:4;tab-size:4;font-family:Inter, -apple-system, BlinkMacSystemFont, Apple SD Gothic Neo, Malgun Gothic, sans-serif;font-feature-settings:normal;font-variation-settings:normal;-webkit-tap-highlight-color:transparent}body{margin:0;line-height:inherit}hr{height:0;color:inherit;border-top-width:1px}abbr:where([title]){-webkit-text-decoration:underline dotted;text-decoration:underline dotted}h1,h2,h3,h4,h5,h6{font-size:inherit;font-weight:inherit}a{color:inherit;text-decoration:inherit}b,strong{font-weight:bolder}code,kbd,pre,samp{font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;font-feature-settings:normal;font-variation-settings:normal;font-size:1em}small{font-size:80%}sub,sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}sub{bottom:-.25em}sup{top:-.5em}table{text-indent:0;border-color:inherit;border-collapse:collapse}button,input,optgroup,select,textarea{font-family:inherit;font-feature-settings:inherit;font-variation-settings:inherit;font-size:100%;font-weight:inherit;line-height:inherit;letter-spacing:inherit;color:inherit;margin:0;padding:0}button,select{text-transform:none}button,input:where([type=button]),input:where([type=reset]),input:where([type=submit]){-webkit-appearance:button;background-color:transparent;background-image:none}:-moz-focusring{outline:auto}:-moz-ui-invalid{box-shadow:none}progress{vertical-align:baseline}::-webkit-inner-spin-button,::-webkit-outer-spin-button{height:auto}[type=search]{-webkit-appearance:textfield;outline-offset:-2px}::-webkit-search-decoration{-webkit-appearance:none}::-webkit-file-upload-button{-webkit-appearance:button;font:inherit}summary{display:list-item}blockquote,dd,dl,figure,h1,h2,h3,h4,h5,h6,hr,p,pre{margin:0}fieldset{margin:0;padding:0}legend{padding:0}menu,ol,ul{list-style:none;margin:0;padding:0}dialog{padding:0}textarea{resize:vertical}input::placeholder,textarea::placeholder{opacity:1;color:#9ca3af}[role=button],button{cursor:pointer}:disabled{cursor:default}audio,canvas,embed,iframe,img,object,svg,video{display:block;vertical-align:middle}img,video{max-width:100%;height:auto}[hidden]:where(:not([hidden=until-found])){display:none}.fixed{position:fixed}.inset-0{inset:0px}.z-50{z-index:50}.mx-auto{margin-left:auto;margin-right:auto}.my-auto{margin-top:auto;margin-bottom:auto}.mb-1{margin-bottom:0.25rem}.mt-0\.5{margin-top:0.125rem}.inline-block{display:inline-block}.flex{display:flex}.inline-flex{display:inline-flex}.grid{display:grid}.hidden{display:none}.h-10{height:2.5rem}.h-2\.5{height:0.625rem}.h-3{height:0.75rem}.h-3\.5{height:0.875rem}.h-4{height:1rem}.h-9{height:2.25rem}.min-h-\[38px\]{min-height:38px}.w-10{width:2.5rem}.w-2\.5{width:0.625rem}.w-3{width:0.75rem}.w-3\.5{width:0.875rem}.w-4{width:1rem}.w-9{width:2.25rem}.w-full{width:100%}.min-w-0{min-width:0px}.min-w-\[132px\]{min-width:132px}.min-w-\[140px\]{min-width:140px}.max-w-2xl{max-width:42rem}.max-w-lg{max-width:32rem}.flex-1{flex:1 1 0%}.shrink-0{flex-shrink:0}.grid-cols-1{grid-template-columns:repeat(1, minmax(0, 1fr))}.grid-cols-2{grid-template-columns:repeat(2, minmax(0, 1fr))}.grid-cols-7{grid-template-columns:repeat(7, minmax(0, 1fr))}.flex-col{flex-direction:column}.flex-wrap{flex-wrap:wrap}.items-start{align-items:flex-start}.items-center{align-items:center}.justify-center{justify-content:center}.justify-between{justify-content:space-between}.gap-1{gap:0.25rem}.gap-1\.5{gap:0.375rem}.gap-2{gap:0.5rem}.gap-2\.5{gap:0.625rem}.gap-3{gap:0.75rem}.gap-3\.5{gap:0.875rem}.gap-x-3{column-gap:0.75rem}.gap-y-1{row-gap:0.25rem}.space-y-2\.5 > :not([hidden]) ~ :not([hidden]){--tw-space-y-reverse:0;margin-top:calc(0.625rem * calc(1 - var(--tw-space-y-reverse)));margin-bottom:calc(0.625rem * var(--tw-space-y-reverse))}.overflow-y-auto{overflow-y:auto}.truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rounded{border-radius:0.25rem}.rounded-2xl{border-radius:1rem}.rounded-full{border-radius:9999px}.rounded-xl{border-radius:0.75rem}.border{border-width:1px}.border-b{border-bottom-width:1px}.border-t{border-top-width:1px}.border-amber-400\/40{border-color:rgb(251 191 36 / 0.4)}.border-amber-400\/45{border-color:rgb(251 191 36 / 0.45)}.border-red-500\/30{border-color:rgb(239 68 68 / 0.3)}.border-white\/10{border-color:rgb(255 255 255 / 0.1)}.border-white\/15{border-color:rgb(255 255 255 / 0.15)}.border-white\/\[0\.06\]{border-color:rgb(255 255 255 / 0.06)}.border-white\/\[0\.07\]{border-color:rgb(255 255 255 / 0.07)}.border-white\/\[0\.08\]{border-color:rgb(255 255 255 / 0.08)}.bg-\[\#111114\]{--tw-bg-opacity:1;background-color:rgb(17 17 20 / var(--tw-bg-opacity, 1))}.bg-\[\#18181b\]{--tw-bg-opacity:1;background-color:rgb(24 24 27 / var(--tw-bg-opacity, 1))}.bg-\[\#1c1d22\]{--tw-bg-opacity:1;background-color:rgb(28 29 34 / var(--tw-bg-opacity, 1))}.bg-\[\#eab308\]{--tw-bg-opacity:1;background-color:rgb(234 179 8 / var(--tw-bg-opacity, 1))}.bg-\[\#ef4444\]{--tw-bg-opacity:1;background-color:rgb(239 68 68 / var(--tw-bg-opacity, 1))}.bg-\[\#f97316\]{--tw-bg-opacity:1;background-color:rgb(249 115 22 / var(--tw-bg-opacity, 1))}.bg-amber-400\/15{background-color:rgb(251 191 36 / 0.15)}.bg-amber-400\/20{background-color:rgb(251 191 36 / 0.2)}.bg-black\/80{background-color:rgb(0 0 0 / 0.8)}.bg-orange-500{--tw-bg-opacity:1;background-color:rgb(249 115 22 / var(--tw-bg-opacity, 1))}.bg-red-500{--tw-bg-opacity:1;background-color:rgb(239 68 68 / var(--tw-bg-opacity, 1))}.bg-red-500\/10{background-color:rgb(239 68 68 / 0.1)}.bg-transparent{background-color:transparent}.bg-yellow-400{--tw-bg-opacity:1;background-color:rgb(250 204 21 / var(--tw-bg-opacity, 1))}.p-2\.5{padding:0.625rem}.p-3{padding:0.75rem}.p-3\.5{padding:0.875rem}.p-4{padding:1rem}.px-2\.5{padding-left:0.625rem;padding-right:0.625rem}.px-3{padding-left:0.75rem;padding-right:0.75rem}.px-3\.5{padding-left:0.875rem;padding-right:0.875rem}.px-4{padding-left:1rem;padding-right:1rem}.py-1{padding-top:0.25rem;padding-bottom:0.25rem}.py-1\.5{padding-top:0.375rem;padding-bottom:0.375rem}.py-2{padding-top:0.5rem;padding-bottom:0.5rem}.py-2\.5{padding-top:0.625rem;padding-bottom:0.625rem}.py-4{padding-top:1rem;padding-bottom:1rem}.pb-1{padding-bottom:0.25rem}.pb-2\.5{padding-bottom:0.625rem}.pt-1{padding-top:0.25rem}.text-center{text-align:center}.text-\[11px\]{font-size:11px}.text-base{font-size:1rem;line-height:1.5rem}.text-sm{font-size:0.875rem;line-height:1.25rem}.text-xs{font-size:0.75rem;line-height:1rem}.text-\[9px\]{font-size:9px}.font-bold{font-weight:700}.font-extrabold{font-weight:800}.font-medium{font-weight:500}.font-semibold{font-weight:600}.leading-relaxed{line-height:1.625}.leading-none{line-height:1}.tracking-tight{letter-spacing:-0.025em}.tracking-wide{letter-spacing:0.025em}.text-amber-200{--tw-text-opacity:1;color:rgb(253 230 138 / var(--tw-text-opacity, 1))}.text-amber-300{--tw-text-opacity:1;color:rgb(252 211 77 / var(--tw-text-opacity, 1))}.text-amber-400{--tw-text-opacity:1;color:rgb(251 191 36 / var(--tw-text-opacity, 1))}.text-orange-300{--tw-text-opacity:1;color:rgb(253 186 116 / var(--tw-text-opacity, 1))}.text-red-300{--tw-text-opacity:1;color:rgb(252 165 165 / var(--tw-text-opacity, 1))}.text-red-400{--tw-text-opacity:1;color:rgb(248 113 113 / var(--tw-text-opacity, 1))}.text-white{--tw-text-opacity:1;color:rgb(255 255 255 / var(--tw-text-opacity, 1))}.text-yellow-300{--tw-text-opacity:1;color:rgb(253 224 71 / var(--tw-text-opacity, 1))}.text-zinc-100{--tw-text-opacity:1;color:rgb(244 244 245 / var(--tw-text-opacity, 1))}.text-zinc-200{--tw-text-opacity:1;color:rgb(228 228 231 / var(--tw-text-opacity, 1))}.text-zinc-300{--tw-text-opacity:1;color:rgb(212 212 216 / var(--tw-text-opacity, 1))}.text-zinc-400{--tw-text-opacity:1;color:rgb(161 161 170 / var(--tw-text-opacity, 1))}.text-zinc-500{--tw-text-opacity:1;color:rgb(113 113 122 / var(--tw-text-opacity, 1))}.placeholder-zinc-500::placeholder{--tw-placeholder-opacity:1;color:rgb(113 113 122 / var(--tw-placeholder-opacity, 1))}.opacity-85{opacity:0.85}.transition{transition-property:color, background-color, border-color, fill, stroke, opacity, box-shadow, transform, filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter;transition-property:color, background-color, border-color, text-decoration-color, fill, stroke, opacity, box-shadow, transform, filter, backdrop-filter, -webkit-text-decoration-color, -webkit-backdrop-filter;transition-timing-function:cubic-bezier(0.4, 0, 0.2, 1);transition-duration:150ms}.focus-within\:border-orange-500\/60:focus-within{border-color:rgb(249 115 22 / 0.6)}.focus-within\:border-red-500\/60:focus-within{border-color:rgb(239 68 68 / 0.6)}.focus-within\:border-yellow-400\/60:focus-within{border-color:rgb(250 204 21 / 0.6)}.hover\:bg-amber-400\/25:hover{background-color:rgb(251 191 36 / 0.25)}.hover\:bg-amber-400\/30:hover{background-color:rgb(251 191 36 / 0.3)}.hover\:bg-red-500\/20:hover{background-color:rgb(239 68 68 / 0.2)}.hover\:bg-zinc-800:hover{--tw-bg-opacity:1;background-color:rgb(39 39 42 / var(--tw-bg-opacity, 1))}.focus\:border-amber-400\/60:focus{border-color:rgb(251 191 36 / 0.6)}.focus\:outline-none:focus{outline:2px solid transparent;outline-offset:2px}.active\:scale-95:active{--tw-scale-x:.95;--tw-scale-y:.95;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}.active\:scale-\[0\.98\]:active{--tw-scale-x:0.98;--tw-scale-y:0.98;transform:translate(var(--tw-translate-x), var(--tw-translate-y)) rotate(var(--tw-rotate)) skewX(var(--tw-skew-x)) skewY(var(--tw-skew-y)) scaleX(var(--tw-scale-x)) scaleY(var(--tw-scale-y))}@media (min-width: 640px){.sm\:grid-cols-4{grid-template-columns:repeat(4, minmax(0, 1fr))}.sm\:items-center{align-items:center}.sm\:rounded-3xl{border-radius:1.5rem}.sm\:p-4{padding:1rem}.sm\:p-5{padding:1.25rem}.sm\:px-5{padding-left:1.25rem;padding-right:1.25rem}.sm\:py-6{padding-top:1.5rem;padding-bottom:1.5rem}.sm\:text-base{font-size:1rem;line-height:1.5rem}.sm\:text-lg{font-size:1.125rem;line-height:1.75rem}.sm\:text-sm{font-size:0.875rem;line-height:1.25rem}.sm\:text-xl{font-size:1.25rem;line-height:1.75rem}}</style></head>
+<body>
+  <!-- 정상 문서 흐름(normal flow) 기반 컨테이너: 음수 마진이나 고정 상단바 없음 -->
+  <div class="page-shell w-full max-w-2xl mx-auto px-3.5 py-4 sm:px-5 sm:py-6 flex flex-col gap-3.5">
+    <!-- 상단 헤더 & 모드 전환 -->
+    <header class="rounded-2xl bg-[#111114] border border-white/[0.08] p-3.5 sm:p-4 flex flex-col gap-3">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="min-w-0 flex-1">
+          <p class="text-[11px] font-semibold tracking-wide text-amber-400">
+            한 번 무너진 날이 당신을 정하진 않는다
+          </p>
+          <h1 class="text-base sm:text-xl font-extrabold text-white tracking-tight mt-0.5">
+            3목표 모자이크 트래커
+          </h1>
+        </div>
+        <span id="viewModeBadge" class="shrink-0 inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#18181b] border border-white/10 text-zinc-300">앱 화면</span>
+      </div>
+
+      <!-- 상단 액션 버튼 그룹 (터치 영역 넉넉히 확보, 줄바꿈 허용) -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" id="toggleWidgetBtn" class="flex-1 min-w-[132px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 active:scale-[0.98] border border-amber-400/40 text-xs font-bold text-amber-300 transition">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+          </svg>
+          <span id="toggleWidgetBtnText">위젯 박스만 보기</span>
+        </button>
+
+        <button type="button" id="openGuideModalBtn" class="app-only-block flex-1 min-w-[132px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#18181b] hover:bg-zinc-800 active:scale-[0.98] border border-white/10 text-xs font-bold text-zinc-100 transition">
+          <svg class="w-4 h-4 shrink-0 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0l-4-4m4 4l4-4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2"></path>
+          </svg>
+          <span>홈 화면 추가 방법</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 한 달 단위 연/월 네비게이션 -->
+    <section aria-label="월 이동" class="app-only-block rounded-2xl bg-[#111114] border border-white/[0.08] p-3 sm:p-4 flex flex-col gap-2.5">
+      <div class="flex items-center justify-between gap-2">
+        <button type="button" id="prevMonthBtn" aria-label="이전 달" class="w-10 h-10 rounded-xl bg-[#18181b] hover:bg-zinc-800 active:scale-95 border border-white/10 flex items-center justify-center text-zinc-200 transition shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+          </svg>
+        </button>
+
+        <div class="text-center min-w-0 flex-1">
+          <div id="currentMonthTitle" class="text-base sm:text-lg font-extrabold text-white truncate">2026년 12월</div>
+          <div id="currentMonthSub" class="text-[11px] text-zinc-400">총 31일 기록</div>
+        </div>
+
+        <button type="button" id="nextMonthBtn" aria-label="다음 달" class="w-10 h-10 rounded-xl bg-[#18181b] hover:bg-zinc-800 active:scale-95 border border-white/10 flex items-center justify-center text-zinc-200 transition shrink-0">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input type="month" id="monthPicker" aria-label="연월 직접 선택" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#18181b] border border-white/10 text-xs sm:text-sm font-medium text-zinc-100 focus:outline-none focus:border-amber-400/60">
+        <button type="button" id="jumpTodayMonthBtn" class="shrink-0 px-3 py-2 rounded-xl bg-[#18181b] hover:bg-zinc-800 active:scale-95 border border-white/10 text-xs font-semibold text-amber-300 transition">
+          이번 달(2026.12)
+        </button>
+      </div>
+    </section>
+
+    <!-- 오늘의 목표 3개 입력칸 (접기/펼치기 가능) -->
+    <section aria-label="일일 목표 3개 설정" class="app-only-block rounded-2xl bg-[#111114] border border-white/[0.08] p-3.5 sm:p-4 flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-xs sm:text-sm font-bold text-white">오늘의 목표 3개</h2>
+          <p class="text-[11px] text-zinc-400">하루 1개 노랑 · 2개 주황 · 3개 빨강</p>
+        </div>
+        <button type="button" id="toggleGoalsCollapseBtn" class="px-3 py-1.5 rounded-xl bg-[#18181b] hover:bg-zinc-800 border border-white/10 text-xs font-semibold text-zinc-300 transition">
+          <span id="goalsCollapseLabel">접기</span>
+        </button>
+      </div>
+
+      <div id="goalsInputPanel" class="grid grid-cols-1 gap-2">
+        <label class="flex items-center gap-2.5 rounded-xl bg-[#18181b] border border-white/[0.08] px-3 py-2 focus-within:border-yellow-400/60">
+          <span class="w-2.5 h-2.5 rounded-full bg-yellow-400 shrink-0"></span>
+          <span class="text-[11px] font-bold text-yellow-300 shrink-0">목표 1</span>
+          <input type="text" id="goalInput0" maxlength="40" placeholder="목표 1을 입력하세요" class="w-full min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder-zinc-500 focus:outline-none">
+        </label>
+
+        <label class="flex items-center gap-2.5 rounded-xl bg-[#18181b] border border-white/[0.08] px-3 py-2 focus-within:border-orange-500/60">
+          <span class="w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0"></span>
+          <span class="text-[11px] font-bold text-orange-300 shrink-0">목표 2</span>
+          <input type="text" id="goalInput1" maxlength="40" placeholder="목표 2를 입력하세요" class="w-full min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder-zinc-500 focus:outline-none">
+        </label>
+
+        <label class="flex items-center gap-2.5 rounded-xl bg-[#18181b] border border-white/[0.08] px-3 py-2 focus-within:border-red-500/60">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 shrink-0"></span>
+          <span class="text-[11px] font-bold text-red-300 shrink-0">목표 3</span>
+          <input type="text" id="goalInput2" maxlength="40" placeholder="목표 3을 입력하세요" class="w-full min-w-0 bg-transparent text-xs sm:text-sm text-white placeholder-zinc-500 focus:outline-none">
+        </label>
+      </div>
+    </section>
+
+    <!-- 메인 모자이크 박스 그리드 카드 -->
+    <main class="widget-box-card rounded-2xl sm:rounded-3xl bg-[#111114] border border-white/[0.08] p-3.5 sm:p-5 flex flex-col gap-3">
+      <!-- 위젯 박스만 보기 모드 전용 상단 헤더 -->
+      <div id="widgetModeHeader" class="hidden items-center justify-between gap-2 pb-1 border-b border-white/[0.06]">
+        <div class="min-w-0">
+          <div id="widgetMonthLabel" class="text-xs font-extrabold text-white truncate">2026년 12월</div>
+          <div id="widgetMiniStats" class="text-[11px] text-zinc-400 truncate">달성률 0.0% · 3개완료 0일 · 최장연속 0일</div>
+        </div>
+        <button type="button" id="backToFullAppBtn" class="shrink-0 inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 active:scale-95 border border-amber-400/45 text-xs font-bold text-amber-200 transition">
+          <span>앱으로 바로 가기</span>
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 범례 및 상태 안내 -->
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span id="lastActionText" class="text-xs text-zinc-300 font-medium">
+            날짜 박스를 눌러 색상을 바꿔보세요
+          </span>
+          <span class="text-[11px] text-zinc-500">0→노랑→주황→빨강→0</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-400">
+          <span class="inline-flex items-center gap-1.5">
+            <i class="w-3 h-3 rounded bg-[#1c1d22] border border-white/15 inline-block"></i>
+            <span>0개(미기록)</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <i class="w-3 h-3 rounded bg-[#eab308] inline-block"></i>
+            <span>1개(노랑)</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <i class="w-3 h-3 rounded bg-[#f97316] inline-block"></i>
+            <span>2개(주황)</span>
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <i class="w-3 h-3 rounded bg-[#ef4444] inline-block"></i>
+            <span>3개(빨강)</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- 요일 헤더 (7열) -->
+      <div class="grid grid-cols-7 gap-1.5 text-center text-[11px] font-semibold text-zinc-500">
+        <div>일</div>
+        <div>월</div>
+        <div>화</div>
+        <div>수</div>
+        <div>목</div>
+        <div>금</div>
+        <div>토</div>
+      </div>
+
+      <!-- 한 달 날짜 모자이크 그리드 -->
+      <div id="mosaicGrid" class="grid grid-cols-7 gap-1.5"><div aria-hidden="true" class="min-h-[38px]"></div><div aria-hidden="true" class="min-h-[38px]"></div><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 1일 — 미기록 (0개)"><span class="text-xs font-bold">1</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 2일 — 미기록 (0개)"><span class="text-xs font-bold">2</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 3일 — 미기록 (0개)"><span class="text-xs font-bold">3</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 4일 — 미기록 (0개)"><span class="text-xs font-bold">4</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 5일 — 미기록 (0개)"><span class="text-xs font-bold">5</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 6일 — 미기록 (0개)"><span class="text-xs font-bold">6</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 7일 — 미기록 (0개)"><span class="text-xs font-bold">7</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 8일 — 미기록 (0개)"><span class="text-xs font-bold">8</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 9일 — 미기록 (0개)"><span class="text-xs font-bold">9</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 10일 — 미기록 (0개)"><span class="text-xs font-bold">10</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 11일 — 미기록 (0개)"><span class="text-xs font-bold">11</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 12일 — 미기록 (0개)"><span class="text-xs font-bold">12</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 13일 — 미기록 (0개)"><span class="text-xs font-bold">13</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 14일 — 미기록 (0개)"><span class="text-xs font-bold">14</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 15일 — 미기록 (0개)"><span class="text-xs font-bold">15</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 16일 — 미기록 (0개)"><span class="text-xs font-bold">16</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 17일 — 미기록 (0개)"><span class="text-xs font-bold">17</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 18일 — 미기록 (0개)"><span class="text-xs font-bold">18</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 19일 — 미기록 (0개)"><span class="text-xs font-bold">19</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 20일 — 미기록 (0개)"><span class="text-xs font-bold">20</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 21일 — 미기록 (0개)"><span class="text-xs font-bold">21</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 22일 — 미기록 (0개)"><span class="text-xs font-bold">22</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 23일 — 미기록 (0개)"><span class="text-xs font-bold">23</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 24일 — 미기록 (0개)"><span class="text-xs font-bold">24</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 25일 — 미기록 (0개)"><span class="text-xs font-bold">25</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 26일 — 미기록 (0개)"><span class="text-xs font-bold">26</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 27일 — 미기록 (0개)"><span class="text-xs font-bold">27</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 28일 — 미기록 (0개)"><span class="text-xs font-bold">28</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 29일 — 미기록 (0개)"><span class="text-xs font-bold">29</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 30일 — 미기록 (0개)"><span class="text-xs font-bold">30</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button><button type="button" class="mosaic-tile state-0 flex flex-col items-center justify-center leading-none" aria-label="12월 31일 — 미기록 (0개)"><span class="text-xs font-bold">31</span><span class="text-[9px] font-semibold mt-0.5 opacity-85">·</span></button></div>
+    </main>
+
+    <!-- 월간 통계 요약 및 이번 달 초기화 -->
+    <section aria-label="월간 통계 요약" class="app-only-block rounded-2xl bg-[#111114] border border-white/[0.08] p-3.5 sm:p-4 flex flex-col gap-3">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div class="rounded-xl bg-[#18181b] border border-white/[0.06] p-2.5">
+          <div class="text-[11px] text-zinc-400">달성률</div>
+          <div id="statRate" class="text-base sm:text-lg font-extrabold text-white mt-0.5">0.0%</div>
+        </div>
+        <div class="rounded-xl bg-[#18181b] border border-white/[0.06] p-2.5">
+          <div class="text-[11px] text-zinc-400">연속 기록</div>
+          <div id="statStreak" class="text-base sm:text-lg font-extrabold text-amber-300 mt-0.5">0일</div>
+        </div>
+        <div class="rounded-xl bg-[#18181b] border border-white/[0.06] p-2.5">
+          <div class="text-[11px] text-zinc-400">1개 / 2개 완료</div>
+          <div id="statPartial" class="text-sm sm:text-base font-bold text-zinc-200 mt-0.5">0일 / 0일</div>
+        </div>
+        <div class="rounded-xl bg-[#18181b] border border-white/[0.06] p-2.5">
+          <div class="text-[11px] text-zinc-400">3개 완료(빨강)</div>
+          <div id="statFull" class="text-sm sm:text-base font-bold text-red-400 mt-0.5">0일</div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1 border-t border-white/[0.06]">
+        <span id="statUnrecorded" class="text-xs text-zinc-400">미기록 31일</span>
+        <button type="button" id="resetMonthBtn" class="px-3 py-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 active:scale-95 border border-red-500/30 text-xs font-semibold text-red-300 transition">
+          이번 달 기록 초기화
+        </button>
+      </div>
+    </section>
+
+    <!-- 피드백 토스트 메시지 영역 -->
+    <div id="toastBanner" role="status" aria-live="polite" class="hidden rounded-2xl bg-[#18181b] border border-amber-400/40 px-4 py-2.5 text-center text-xs font-semibold text-amber-200"></div>
+  </div>
+
+  <!-- 홈 화면 추가 방법 안내 모달 -->
+  <div id="guideModal" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle" class="fixed inset-0 z-50 bg-black/80 p-3 sm:p-5 overflow-y-auto flex items-start sm:items-center justify-center">
+    <div class="w-full max-w-lg rounded-2xl bg-[#111114] border border-white/15 p-4 sm:p-5 flex flex-col gap-3.5 my-auto">
+      <div class="flex items-start justify-between gap-2 pb-2.5 border-b border-white/[0.08]">
+        <div>
+          <h2 id="guideModalTitle" class="text-base sm:text-lg font-extrabold text-white">
+            홈 화면 추가 방법
+          </h2>
+          <p class="text-xs text-zinc-400 mt-0.5">
+            미리보기 샌드박스에서는 Safari의 ‘홈 화면에 추가’가 바로 뜨지 않을 수 있습니다.
+          </p>
+        </div>
+        <button type="button" id="closeGuideModalBtn" aria-label="닫기" class="w-9 h-9 rounded-xl bg-[#18181b] hover:bg-zinc-800 border border-white/10 text-zinc-200 flex items-center justify-center shrink-0">
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-2.5 text-xs text-zinc-300 leading-relaxed">
+        <div class="rounded-xl bg-[#18181b] border border-white/[0.07] p-3">
+          <div class="font-bold text-white mb-1">1. 웹 호스팅에 올리기</div>
+          <p class="text-zinc-400">
+            아래 버튼으로 단일 HTML 파일을 저장하거나 코드를 복사한 뒤 <span class="text-zinc-200 font-semibold">GitHub Pages</span>, <span class="text-zinc-200 font-semibold">Vercel</span>, <span class="text-zinc-200 font-semibold">Netlify</span> 중 한 곳에 올려 <code class="text-amber-300">https://</code> 주소를 만듭니다.
+          </p>
+        </div>
+
+        <div class="rounded-xl bg-[#18181b] border border-white/[0.07] p-3">
+          <div class="font-bold text-white mb-1">2. Safari에서 열고 홈 화면에 추가</div>
+          <p class="text-zinc-400">
+            iPhone <span class="text-zinc-200 font-semibold">Safari</span>에서 호스팅 주소를 연 뒤 하단 <span class="text-zinc-200 font-semibold">공유(□↑)</span> 버튼을 누르고 <span class="text-amber-300 font-semibold">‘홈 화면에 추가’</span>를 선택하세요. (Android Chrome은 메뉴 <span class="text-zinc-200 font-semibold">⋮ → 홈 화면에 추가</span>)
+          </p>
+        </div>
+
+        <div class="rounded-xl bg-[#18181b] border border-white/[0.07] p-3">
+          <div class="font-bold text-white mb-1">3. 위젯 박스만 보기 링크 활용</div>
+          <p class="text-zinc-400">
+            상단의 <span class="text-amber-300 font-semibold">‘위젯 박스만 보기’</span>를 누르거나 주소 뒤에 <code class="text-amber-300">#widget</code> 또는 <code class="text-amber-300">?view=widget</code>을 붙이면 박스 그리드 중심으로 열립니다.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-1">
+        <button type="button" id="copyStandaloneHtmlBtn" class="flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 active:scale-[0.98] border border-amber-400/45 text-xs font-bold text-amber-200 transition">
+          단독 HTML 코드 복사
+        </button>
+        <button type="button" id="downloadStandaloneHtmlBtn" class="flex-1 min-w-[140px] px-3.5 py-2.5 rounded-xl bg-[#18181b] hover:bg-zinc-800 active:scale-[0.98] border border-white/15 text-xs font-bold text-white transition">
+          index.html 파일 다운로드
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // 기본값: 2026년 12월 기준
+      const DEFAULT_YEAR = 2026;
+      const DEFAULT_MONTH_INDEX = 11; // 0-indexed: 11 = 12월
+      const STORAGE_KEY = 'habit_mosaic_3goals_v2';
+      const DEFAULT_GOALS = ['목표 1 달성하기', '목표 2 달성하기', '목표 3 달성하기'];
+
+      // 초기 위젯 모드 여부 판별 (#widget 또는 ?view=widget)
+      function detectInitialWidgetMode() {
+        try {
+          const hash = (window.location.hash || '').toLowerCase();
+          const params = new URLSearchParams(window.location.search || '');
+          const viewParam = (params.get('view') || '').toLowerCase();
+          return hash === '#widget' || viewParam === 'widget';
+        } catch (err) {
+          return false;
+        }
+      }
+
+      // localStorage 불러오기 및 안전 파싱
+      function loadState() {
+        const fallback = {
+          year: DEFAULT_YEAR,
+          month: DEFAULT_MONTH_INDEX,
+          goals: [...DEFAULT_GOALS],
+          goalsCollapsed: false,
+          records: {}, // { "2026-12": { 1: 0..3, ... } }
+        };
+
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+
+          const year = Number.isInteger(parsed.year) && parsed.year >= 1970 && parsed.year <= 2100
+            ? parsed.year
+            : DEFAULT_YEAR;
+          const month = Number.isInteger(parsed.month) && parsed.month >= 0 && parsed.month <= 11
+            ? parsed.month
+            : DEFAULT_MONTH_INDEX;
+
+          const goals = Array.isArray(parsed.goals)
+            ? [0, 1, 2].map((i) => (typeof parsed.goals[i] === 'string' ? parsed.goals[i] : DEFAULT_GOALS[i]))
+            : [...DEFAULT_GOALS];
+
+          const goalsCollapsed = Boolean(parsed.goalsCollapsed);
+          const records = parsed.records && typeof parsed.records === 'object' ? parsed.records : {};
+
+          return { year, month, goals, goalsCollapsed, records };
+        } catch (err) {
+          return fallback;
+        }
+      }
+
+      let state = loadState();
+      let isWidgetMode = detectInitialWidgetMode();
+      let toastTimer = null;
+
+      // DOM 참조 수집
+      const els = {
+        viewModeBadge: document.getElementById('viewModeBadge'),
+        toggleWidgetBtn: document.getElementById('toggleWidgetBtn'),
+        toggleWidgetBtnText: document.getElementById('toggleWidgetBtnText'),
+        backToFullAppBtn: document.getElementById('backToFullAppBtn'),
+        openGuideModalBtn: document.getElementById('openGuideModalBtn'),
+        closeGuideModalBtn: document.getElementById('closeGuideModalBtn'),
+        guideModal: document.getElementById('guideModal'),
+        copyStandaloneHtmlBtn: document.getElementById('copyStandaloneHtmlBtn'),
+        downloadStandaloneHtmlBtn: document.getElementById('downloadStandaloneHtmlBtn'),
+        prevMonthBtn: document.getElementById('prevMonthBtn'),
+        nextMonthBtn: document.getElementById('nextMonthBtn'),
+        monthPicker: document.getElementById('monthPicker'),
+        jumpTodayMonthBtn: document.getElementById('jumpTodayMonthBtn'),
+        currentMonthTitle: document.getElementById('currentMonthTitle'),
+        currentMonthSub: document.getElementById('currentMonthSub'),
+        widgetModeHeader: document.getElementById('widgetModeHeader'),
+        widgetMonthLabel: document.getElementById('widgetMonthLabel'),
+        widgetMiniStats: document.getElementById('widgetMiniStats'),
+        toggleGoalsCollapseBtn: document.getElementById('toggleGoalsCollapseBtn'),
+        goalsCollapseLabel: document.getElementById('goalsCollapseLabel'),
+        goalsInputPanel: document.getElementById('goalsInputPanel'),
+        goalInputs: [
+          document.getElementById('goalInput0'),
+          document.getElementById('goalInput1'),
+          document.getElementById('goalInput2'),
+        ],
+        mosaicGrid: document.getElementById('mosaicGrid'),
+        lastActionText: document.getElementById('lastActionText'),
+        statRate: document.getElementById('statRate'),
+        statStreak: document.getElementById('statStreak'),
+        statPartial: document.getElementById('statPartial'),
+        statFull: document.getElementById('statFull'),
+        statUnrecorded: document.getElementById('statUnrecorded'),
+        resetMonthBtn: document.getElementById('resetMonthBtn'),
+        toastBanner: document.getElementById('toastBanner'),
+      };
+
+      // 상태 저장
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          showToast('저장 공간이 부족하여 기록을 저장하지 못했습니다.');
+        }
+      }
+
+      // 토스트 안내 표시
+      function showToast(message) {
+        if (!els.toastBanner) return;
+        els.toastBanner.textContent = message;
+        els.toastBanner.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          els.toastBanner.classList.add('hidden');
+        }, 2200);
+      }
+
+      // 연월 키 생성 (예: "2026-12")
+      function getMonthKey(year, monthIndex) {
+        return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
+      }
+
+      // 해당 월의 기록 객체 가져오기
+      function getCurrentMonthMap() {
+        const key = getMonthKey(state.year, state.month);
+        if (!state.records[key] || typeof state.records[key] !== 'object') {
+          state.records[key] = {};
+        }
+        return state.records[key];
+      }
+
+      // 단계별 라벨 반환
+      function getStageLabel(count) {
+        if (count === 1) return '1개 완료 (노랑)';
+        if (count === 2) return '2개 완료 (주황)';
+        if (count === 3) return '3개 완료 (빨강)';
+        return '미기록 (0개)';
+      }
+
+      // 뷰 모드 전환 ('앱 화면' <-> '위젯 박스만 보기')
+      function applyWidgetMode(enabled) {
+        isWidgetMode = Boolean(enabled);
+        document.body.classList.toggle('widget-mode', isWidgetMode);
+
+        if (els.widgetModeHeader) {
+          els.widgetModeHeader.classList.toggle('hidden', !isWidgetMode);
+          els.widgetModeHeader.classList.toggle('flex', isWidgetMode);
+        }
+
+        if (els.viewModeBadge) {
+          els.viewModeBadge.textContent = isWidgetMode ? '위젯 박스만 보기' : '앱 화면';
+        }
+
+        if (els.toggleWidgetBtnText) {
+          els.toggleWidgetBtnText.textContent = isWidgetMode ? '앱으로 바로 가기' : '위젯 박스만 보기';
+        }
+
+        try {
+          if (isWidgetMode && window.location.hash !== '#widget') {
+            history.replaceState(null, '', '#widget');
+          } else if (!isWidgetMode && window.location.hash === '#widget') {
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        } catch (err) {
+          // 히스토리 제어 제한 환경 무시
+        }
+      }
+
+      // 목표 입력칸 접기/펼치기 반영
+      function applyGoalsCollapse() {
+        if (els.goalsInputPanel) {
+          els.goalsInputPanel.classList.toggle('hidden', state.goalsCollapsed);
+        }
+        if (els.goalsCollapseLabel) {
+          els.goalsCollapseLabel.textContent = state.goalsCollapsed ? '펼치기' : '접기';
+        }
+      }
+
+      // 월 정보 헤더 및 picker 동기화
+      function renderMonthHeader() {
+        const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+        const label = `${state.year}년 ${state.month + 1}월`;
+
+        if (els.currentMonthTitle) els.currentMonthTitle.textContent = label;
+        if (els.currentMonthSub) els.currentMonthSub.textContent = `총 ${daysInMonth}일 기록`;
+        if (els.widgetMonthLabel) els.widgetMonthLabel.textContent = label;
+
+        if (els.monthPicker) {
+          els.monthPicker.value = `${state.year}-${String(state.month + 1).padStart(2, '0')}`;
+        }
+      }
+
+      // 한 달 모자이크 박스 렌더링
+      function renderMosaicGrid() {
+        if (!els.mosaicGrid) return;
+        els.mosaicGrid.innerHTML = '';
+
+        const firstWeekday = new Date(state.year, state.month, 1).getDay(); // 0=일
+        const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+        const monthMap = getCurrentMonthMap();
+
+        // 1일 이전 빈 칸 추가
+        for (let i = 0; i < firstWeekday; i += 1) {
+          const spacer = document.createElement('div');
+          spacer.setAttribute('aria-hidden', 'true');
+          spacer.className = 'min-h-[38px]';
+          els.mosaicGrid.appendChild(spacer);
+        }
+
+        // 1일부터 말일까지 타일 생성
+        for (let day = 1; day <= daysInMonth; day += 1) {
+          const rawCount = Number(monthMap[day] || 0);
+          const count = [0, 1, 2, 3].includes(rawCount) ? rawCount : 0;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `mosaic-tile state-${count} flex flex-col items-center justify-center leading-none`;
+          btn.setAttribute('aria-label', `${state.month + 1}월 ${day}일 — ${getStageLabel(count)}`);
+
+          const dayNum = document.createElement('span');
+          dayNum.className = 'text-xs font-bold';
+          dayNum.textContent = String(day);
+
+          const dotHint = document.createElement('span');
+          dotHint.className = 'text-[9px] font-semibold mt-0.5 opacity-85';
+          dotHint.textContent = count > 0 ? `${count}/3` : '·';
+
+          btn.appendChild(dayNum);
+          btn.appendChild(dotHint);
+
+          // 클릭 시 0 -> 1(노랑) -> 2(주황) -> 3(빨강) -> 0(미기록) 순환
+          btn.addEventListener('click', () => {
+            const currentMap = getCurrentMonthMap();
+            const prevCount = Number(currentMap[day] || 0);
+            const nextCount = (prevCount + 1) % 4;
+
+            if (nextCount === 0) {
+              delete currentMap[day];
+            } else {
+              currentMap[day] = nextCount;
+            }
+
+            saveState();
+            renderMosaicGrid();
+            updateMonthlyStats();
+
+            if (els.lastActionText) {
+              els.lastActionText.textContent = `${state.month + 1}월 ${day}일: ${getStageLabel(nextCount)}`;
+            }
+          });
+
+          els.mosaicGrid.appendChild(btn);
+        }
+      }
+
+      // 월간 통계 계산 및 갱신
+      function updateMonthlyStats() {
+        const daysInMonth = new Date(state.year, state.month + 1, 0).getDate();
+        const monthMap = getCurrentMonthMap();
+
+        let count1 = 0;
+        let count2 = 0;
+        let count3 = 0;
+        let unrecorded = 0;
+        let completedGoalSum = 0;
+        let maxStreak = 0;
+        let runningStreak = 0;
+
+        for (let day = 1; day <= daysInMonth; day += 1) {
+          const val = Number(monthMap[day] || 0);
+          if (val === 1) {
+            count1 += 1;
+            completedGoalSum += 1;
+            runningStreak += 1;
+          } else if (val === 2) {
+            count2 += 1;
+            completedGoalSum += 2;
+            runningStreak += 1;
+          } else if (val === 3) {
+            count3 += 1;
+            completedGoalSum += 3;
+            runningStreak += 1;
+          } else {
+            unrecorded += 1;
+            runningStreak = 0;
+          }
+
+          if (runningStreak > maxStreak) {
+            maxStreak = runningStreak;
+          }
+        }
+
+        const totalPossibleGoals = daysInMonth * 3;
+        const rate = totalPossibleGoals > 0 ? ((completedGoalSum / totalPossibleGoals) * 100).toFixed(1) : '0.0';
+
+        if (els.statRate) els.statRate.textContent = `${rate}%`;
+        if (els.statStreak) els.statStreak.textContent = `${maxStreak}일`;
+        if (els.statPartial) els.statPartial.textContent = `${count1}일 / ${count2}일`;
+        if (els.statFull) els.statFull.textContent = `${count3}일`;
+        if (els.statUnrecorded) els.statUnrecorded.textContent = `미기록 ${unrecorded}일`;
+        if (els.widgetMiniStats) {
+          els.widgetMiniStats.textContent = `달성률 ${rate}% · 3개완료 ${count3}일 · 최장연속 ${maxStreak}일`;
+        }
+      }
+
+      // 월 이동 헬퍼
+      function shiftMonth(deltaMonths) {
+        const dateObj = new Date(state.year, state.month + deltaMonths, 1);
+        state.year = dateObj.getFullYear();
+        state.month = dateObj.getMonth();
+        saveState();
+        renderMonthHeader();
+        renderMosaicGrid();
+        updateMonthlyStats();
+      }
+
+      // 단독 HTML 문자열 생성
+      function getStandaloneHtml() {
+        return '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      }
+
+      // 단독 HTML 클립보드 복사
+      function copyStandaloneHtml() {
+        const htmlText = getStandaloneHtml();
+        const textarea = document.createElement('textarea');
+        textarea.value = htmlText;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+
+        let copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (err) {
+          copied = false;
+        }
+        document.body.removeChild(textarea);
+
+        if (copied) {
+          showToast('단독 HTML 코드가 복사되었습니다.');
+        } else {
+          showToast('복사에 실패했습니다. 파일 다운로드를 이용해 주세요.');
+        }
+      }
+
+      // index.html 다운로드
+      function downloadStandaloneHtml() {
+        try {
+          const blob = new Blob([getStandaloneHtml()], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'index.html';
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('index.html 다운로드를 시작했습니다.');
+        } catch (err) {
+          showToast('파일 다운로드 중 오류가 발생했습니다.');
+        }
+      }
+
+      // 이벤트 리스너 등록
+      function bindEvents() {
+        els.toggleWidgetBtn.addEventListener('click', () => {
+          applyWidgetMode(!isWidgetMode);
+          showToast(isWidgetMode ? '위젯 박스만 보기 모드입니다.' : '앱 화면으로 전환했습니다.');
+        });
+
+        els.backToFullAppBtn.addEventListener('click', () => {
+          applyWidgetMode(false);
+          showToast('앱 화면으로 돌아왔습니다.');
+        });
+
+        els.prevMonthBtn.addEventListener('click', () => shiftMonth(-1));
+        els.nextMonthBtn.addEventListener('click', () => shiftMonth(1));
+
+        els.jumpTodayMonthBtn.addEventListener('click', () => {
+          state.year = DEFAULT_YEAR;
+          state.month = DEFAULT_MONTH_INDEX;
+          saveState();
+          renderMonthHeader();
+          renderMosaicGrid();
+          updateMonthlyStats();
+          showToast('2026년 12월로 이동했습니다.');
+        });
+
+        els.monthPicker.addEventListener('change', (e) => {
+          const val = e.target.value;
+          if (!val || !val.includes('-')) return;
+          const parts = val.split('-').map(Number);
+          if (parts.length === 2 && !Number.isNaN(parts[0]) && !Number.isNaN(parts[1])) {
+            state.year = parts[0];
+            state.month = Math.min(11, Math.max(0, parts[1] - 1));
+            saveState();
+            renderMonthHeader();
+            renderMosaicGrid();
+            updateMonthlyStats();
+          }
+        });
+
+        els.toggleGoalsCollapseBtn.addEventListener('click', () => {
+          state.goalsCollapsed = !state.goalsCollapsed;
+          saveState();
+          applyGoalsCollapse();
+        });
+
+        els.goalInputs.forEach((input, idx) => {
+          input.addEventListener('input', (e) => {
+            state.goals[idx] = e.target.value;
+            saveState();
+          });
+        });
+
+        els.resetMonthBtn.addEventListener('click', () => {
+          const key = getMonthKey(state.year, state.month);
+          state.records[key] = {};
+          saveState();
+          renderMosaicGrid();
+          updateMonthlyStats();
+          if (els.lastActionText) {
+            els.lastActionText.textContent = `${state.year}년 ${state.month + 1}월 기록이 초기화되었습니다.`;
+          }
+          showToast('이번 달 기록을 초기화했습니다.');
+        });
+
+        els.openGuideModalBtn.addEventListener('click', () => {
+          els.guideModal.classList.remove('hidden');
+        });
+
+        els.closeGuideModalBtn.addEventListener('click', () => {
+          els.guideModal.classList.add('hidden');
+        });
+
+        els.guideModal.addEventListener('click', (e) => {
+          if (e.target === els.guideModal) {
+            els.guideModal.classList.add('hidden');
+          }
+        });
+
+        els.copyStandaloneHtmlBtn.addEventListener('click', copyStandaloneHtml);
+        els.downloadStandaloneHtmlBtn.addEventListener('click', downloadStandaloneHtml);
+
+        window.addEventListener('hashchange', () => {
+          applyWidgetMode(detectInitialWidgetMode());
+        });
+      }
+
+      // 초기화
+      function init() {
+        els.goalInputs.forEach((input, idx) => {
+          input.value = state.goals[idx] || '';
+        });
+        applyGoalsCollapse();
+        renderMonthHeader();
+        renderMosaicGrid();
+        updateMonthlyStats();
+        applyWidgetMode(isWidgetMode);
+        bindEvents();
+      }
+
+      init();
+    })();
+  </script>
+
+</body></html>
